@@ -1310,6 +1310,29 @@ renderProducts();
 renderCart();
 
 </script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
+const firebaseConfig = {
+  apiKey: "AIzaSyAVrjScZkRokuyrdErmEICth677CXoWQI4",
+  authDomain: "a-valentina-7b5f6.firebaseapp.com",
+  projectId: "a-valentina-7b5f6",
+  storageBucket: "a-valentina-7b5f6.firebasestorage.app",
+  messagingSenderId: "341511342597",
+  appId: "1:341511342597:web:ed4b9228212c17ffda2a6c",
+  measurementId: "G-R7TTHGXX57"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+window.firebaseAuth = auth;
+window.firebaseDB = db;
+
+console.log("Firebase inicializado");
+</script>
 </body>
 </html>
