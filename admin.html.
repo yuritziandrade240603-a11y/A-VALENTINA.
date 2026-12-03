@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A-VALENTINA. | Administración</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f3ee;color:#49372e;font-family:Arial,sans-serif}
+header{background:#fff;padding:25px;text-align:center}
+header img{width:200px}
+main{max-width:1100px;margin:auto;padding:20px}
+.panel{background:white;padding:24px;border-radius:18px;margin-bottom:20px;box-shadow:0 4px 20px #00000008}
+#login{max-width:420px;margin:35px auto}
+input,select,button{font:inherit;padding:12px;border-radius:9px;margin:6px 0}
+input,select{width:100%;border:1px solid #ddd}
+button{background:#795039;color:white;border:0;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.metric{background:#efe5d9;padding:20px;border-radius:14px}
+.metric strong{display:block;font-size:25px;margin-top:10px}
+[hidden]{display:none!important}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:12px;border-bottom:1px solid #eee}
+.scroll{overflow-x:auto}
+small{color:#777}
+</style>
+</head>
+<body>
+
+<header>
+<img src="fotos/logotipo-a-valentina.jpeg" alt="A-VALENTINA.">
+<p>Panel de administración</p>
+</header>
+
+<main>
+<section class="panel" id="login">
+<h2>Bienvenida ♡</h2>
+<form id="loginForm">
+<input id="email" type="email" placeholder="Correo electrónico" required>
+<input id="password" type="password" placeholder="Contraseña" required>
+<button>Iniciar sesión</button>
+</form>
+<p id="error"></p>
+</section>
+
+<div id="dashboard" hidden>
+<button id="logout">Cerrar sesión</button>
+<h1>Mi negocio</h1>
+
+<div class="grid">
+<div class="metric">Ventas<strong id="ventas">$0</strong></div>
+<div class="metric">Costo de ventas<strong id="costos">$0</strong></div>
+<div class="metric">Ganancia bruta<strong id="ganancias">$0</strong></div>
+<div class="metric">Piezas vendidas<strong id="piezas">0</strong></div>
+<div class="metric">Pedidos pendientes<strong id="pendientes">0</strong></div>
+</div>
+
+<br>
+
+<section class="panel">
+<h2>Registrar venta</h2>
+<form id="ventaForm">
+<input id="producto" placeholder="Nombre del producto" required>
+<label>Cantidad vendida</label>
+<input id="cantidad" type="number" min="1" step="1" value="1" required>
+<label>Precio de venta por pieza</label>
+<input id="precio" type="number" min="0" step="0.01" required>
+<label>Costo de compra por pieza</label>
+<input id="costo" type="number" min="0" step="0.01" required>
+<select id="pago">
+<option>Efectivo</option>
+<option>Transferencia</option>
+</select>
+<button>Guardar venta</button>
+</form>
+<p id="mensaje"></p>
+</section>
+
+<section class="panel">
+<h2>Historial de ventas</h2>
+<div class="scroll">
+<table>
+<thead>
+<tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Venta</th><th>Ganancia</th></tr>
+</thead>
+<tbody id="historial"></tbody>
+</table>
+</div>
+</section>
+
+<section class="panel">
+<h2>Pedidos de clientes</h2>
+<div id="pedidos">Cargando...</div>
+</section>
+</div>
+</main>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {getFirestore,collection,addDoc,onSnapshot,serverTimestamp,doc,updateDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+const firebaseConfig = {
+apiKey:"AIzaSyAVrjScZkRokuyrdErmEICth677CXoWQI4",
+authDomain:"a-valentina-7b5f6.firebaseapp.com",
+projectId:"a-valentina-7b5f6",
+storageBucket:"a-valentina-7b5f6.firebasestorage.app",
+messagingSenderId:"341511342597",
+appId:"1:341511342597:web:ed4b9228212c17ffda2a6c"
+};
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+const admin="LVipcbBRO8Obbj1KigZ8h2JxnoC3";
+const $=id=>document.getElementById(id);
+const money=n=>Number(n).toLocaleString("es-MX",{style:"currency",currency:"MXN"});
+let subscriptions=[];
+
+$("loginForm").onsubmit=async e=>{
+e.preventDefault();
+$("error").textContent="";
+try{
+await signInWithEmailAndPassword(auth,$("email").value,$("password").value);
+$("password").value="";
+}catch(e){
+$("error").textContent="No se pudo iniciar sesión. Revisa tus datos.";
+}
+};
+
+$("logout").onclick=()=>signOut(auth);
+
+onAuthStateChanged(auth,user=>{
+subscriptions.forEach(stop=>stop());
+subscriptions=[];
+$("dashboard").hidden=true;
+$("login").hidden=false;
+$("historial").replaceChildren();
+$("pedidos").replaceChildren();
+
+if(!user)return;
+
+if(user.uid!==admin){
+$("error").textContent="No tienes permiso de administración.";
+signOut(auth);
+return;
+}
+
+$("login").hidden=true;
+$("dashboard").hidden=false;
+cargarVentas();
+cargarPedidos();
+});
+
+$("ventaForm").onsubmit=async e=>{
+e.preventDefault();
+const cantidad=Number($("cantidad").value);
+const precio=Number($("precio").value);
+const costo=Number($("costo").value);
+const boton=e.target.querySelector("button");
+boton.disabled=true;
+
+try{
+await addDoc(collection(db,"ventas"),{
+producto:$("producto").value.trim(),
+cantidad,
+precio,
+costo,
+pago:$("pago").value,
+fecha:serverTimestamp()
+});
+$("mensaje").textContent="Venta guardada correctamente ♡";
+e.target.reset();
+}catch(e){
+$("mensaje").textContent="No se pudo guardar la venta.";
+}finally{
+boton.disabled=false;
+}
+};
+
+function cargarVentas(){
+subscriptions.push(onSnapshot(collection(db,"ventas"),snap=>{
+let ventas=0,costos=0,piezas=0;
+$("historial").replaceChildren();
+
+const registros=snap.docs.map(d=>d.data()).sort((a,b)=>(b.fecha?.seconds||0)-(a.fecha?.seconds||0));
+
+registros.forEach(v=>{
+const total=v.precio*v.cantidad;
+const inversion=v.costo*v.cantidad;
+ventas+=total;
+costos+=inversion;
+piezas+=v.cantidad;
+
+const tr=document.createElement("tr");
+[
+v.fecha?.toDate().toLocaleDateString("es-MX")||"Hoy",
+v.producto,
+v.cantidad,
+money(total),
+money(total-inversion)
+].forEach(valor=>{
+const td=document.createElement("td");
+td.textContent=valor;
+tr.appendChild(td);
+});
+$("historial").appendChild(tr);
+});
+
+$("ventas").textContent=money(ventas);
+$("costos").textContent=money(costos);
+$("ganancias").textContent=money(ventas-costos);
+$("piezas").textContent=piezas;
+},()=>{
+$("mensaje").textContent="No se pudieron consultar las ventas.";
+}));
+}
+
+function cargarPedidos(){
+subscriptions.push(onSnapshot(collection(db,"pedidos"),snap=>{
+$("pedidos").replaceChildren();
+let pendientes=0;
+
+if(snap.empty){
+$("pedidos").textContent="Todavía no tienes pedidos registrados.";
+}
+
+snap.forEach(d=>{
+const p=d.data();
+if(p.estado==="Pendiente")pendientes++;
+
+const caja=document.createElement("div");
+caja.className="panel";
+
+const titulo=document.createElement("h3");
+titulo.textContent=p.nombre||"Cliente";
+caja.appendChild(titulo);
+
+const detalle=document.createElement("p");
+detalle.style.whiteSpace="pre-wrap";
+detalle.textContent=[
+"Teléfono: "+p.telefono,
+"Entrega: "+p.entrega,
+"Destino: "+p.destino,
+"Día: "+p.dia,
+"Pago: "+p.pago,
+"Productos: "+JSON.stringify(p.productos),
+"Estado: "+p.estado
+].join("\n");
+caja.appendChild(detalle);
+
+const estado=document.createElement("select");
+["Pendiente","Confirmado","Entregado","Cancelado"].forEach(s=>{
+const opcion=document.createElement("option");
+opcion.value=s;
+opcion.textContent=s;
+estado.appendChild(opcion);
+});
+estado.value=p.estado;
+
+estado.onchange=async()=>{
+try{
+await updateDoc(doc(db,"pedidos",d.id),{estado:estado.value});
+}catch(e){
+alert("No se pudo actualizar el pedido.");
+estado.value=p.estado;
+}
+};
+
+caja.appendChild(estado);
+$("pedidos").appendChild(caja);
+});
+$("pendientes").textContent=pendientes;
+},()=>{
+$("pedidos").textContent="No se pudieron consultar los pedidos.";
+}));
+}
+</script>
+</body>
+</html>
