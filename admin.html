@@ -35,11 +35,12 @@ small{color:#777}
 <body>
 
 <header>
-<img src="logotipo-a-valentina.jpeg" alt="A-VALENTINA.">
+<img src="fotos/logotipo-a-valentina.jpeg" alt="A-VALENTINA.">
 <p>Mi negocio · Administración</p>
 </header>
 
 <main>
+
 <section class="panel" id="login">
 <h2>Bienvenida ♡</h2>
 <form id="loginForm">
@@ -51,42 +52,101 @@ small{color:#777}
 </section>
 
 <div id="dashboard" hidden>
+
 <button id="logout">Cerrar sesión</button>
 <h1>Mi negocio ♡</h1>
 
-<div class="grid">
-<div class="metric">Ventas totales<strong id="ventas">$0</strong></div>
-<div class="metric">Costo de ventas<strong id="costos">$0</strong></div>
-<div class="metric">Ganancia bruta<strong id="ganancias">$0</strong></div>
-<div class="metric">Piezas vendidas<strong id="piezas">0</strong></div>
-<div class="metric">Pedidos pendientes<strong id="pendientes">0</strong></div>
-<div class="metric">Efectivo<strong id="efectivo">$0</strong></div>
-<div class="metric">Transferencias<strong id="transferencias">$0</strong></div>
-</div>
+<div class="grid" id="resumen"></div>
 
 <section class="panel">
-<h2>Registrar venta</h2>
-<form id="ventaForm">
+<h2>Mi inventario ♡</h2>
+
+<div class="grid" id="resumenInv"></div>
+
+<form id="invForm">
+
+<h3 id="invTitulo">Registrar mercancía</h3>
+
 <label>Producto</label>
-<input id="producto" placeholder="Nombre del producto" required>
+<input id="invNombre" required>
+
+<label>Color o modelo</label>
+<input id="invColor">
+
+<label>Existencias actuales</label>
+<input id="invCantidad" type="number" min="0" step="1" required>
+
+<label>Costo por pieza</label>
+<input id="invCosto" type="number" min="0" step="0.01" required>
+
+<label>Precio de venta</label>
+<input id="invPrecio" type="number" min="0" step="0.01" required>
+
+<button>Guardar mercancía</button>
+
+<button type="button" id="cancelarEdicion" hidden>
+Cancelar edición
+</button>
+
+</form>
+
+<p id="invMensaje"></p>
+
+<div class="scroll">
+<table>
+<thead>
+<tr>
+<th>Producto</th>
+<th>Color</th>
+<th>Existencias</th>
+<th>Costo</th>
+<th>Precio</th>
+<th>Acciones</th>
+</tr>
+</thead>
+<tbody id="inventario"></tbody>
+</table>
+</div>
+</section>
+
+<section class="panel">
+
+<h2>Registrar venta</h2>
+
+<form id="ventaForm">
+
+<label>Seleccionar mercancía</label>
+<select id="seleccion" required>
+<option value="">Selecciona un producto</option>
+</select>
+
 <label>Cantidad vendida</label>
 <input id="cantidad" type="number" min="1" step="1" value="1" required>
+
 <label>Precio de venta por pieza</label>
 <input id="precio" type="number" min="0" step="0.01" required>
+
 <label>Costo de compra por pieza</label>
-<input id="costo" type="number" min="0" step="0.01" required>
+<input id="costo" readonly>
+
 <label>Forma de pago</label>
 <select id="pago">
 <option>Efectivo</option>
 <option>Transferencia</option>
 </select>
+
 <button>Guardar venta</button>
+
 </form>
+
 <p id="mensaje"></p>
+
 </section>
 
 <section class="panel">
+
 <h2>Historial de ventas</h2>
+
 <div class="scroll">
 <table>
 <thead>
@@ -104,19 +164,39 @@ small{color:#777}
 <tbody id="historial"></tbody>
 </table>
 </div>
+
 </section>
 
 <section class="panel">
 <h2>Pedidos de clientes</h2>
-<div id="pedidos">Cargando...</div>
+<div id="pedidos"></div>
 </section>
+
 </div>
 </main>
 
 <script type="module">
+
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,collection,addDoc,onSnapshot,serverTimestamp,doc,updateDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+import {
+getAuth,
+signInWithEmailAndPassword,
+onAuthStateChanged,
+signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+import {
+getFirestore,
+collection,
+addDoc,
+onSnapshot,
+serverTimestamp,
+doc,
+updateDoc,
+deleteDoc,
+runTransaction
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const firebaseConfig = {
 apiKey:"AIzaSyAVrjScZkRokuyrdErmEICth677CXoWQI4",
@@ -130,25 +210,87 @@ appId:"1:341511342597:web:ed4b9228212c17ffda2a6c"
 const app=initializeApp(firebaseConfig);
 const auth=getAuth(app);
 const db=getFirestore(app);
-const admin="LVipcbBRO8Obbj1KigZ8h2JxnoC3";
-const $=id=>document.getElementById(id);
-const money=n=>Number(n).toLocaleString("es-MX",{style:"currency",currency:"MXN"});
-let subscriptions=[];
 
-function elemento(tipo,texto,clase){
-const el=document.createElement(tipo);
-el.textContent=texto;
-if(clase)el.className=clase;
-return el;
+const admin="LVipcbBRO8Obbj1KigZ8h2JxnoC3";
+
+const $=id=>document.getElementById(id);
+
+const money=n=>Number(n).toLocaleString("es-MX",{
+style:"currency",
+currency:"MXN"
+});
+
+let subscriptions=[];
+let inventario=new Map();
+let editId=null;
+let editOriginal=null;
+let pendientes=0;
+let totales=[0,0,0,0,0];
+
+function el(tag,text,clase){
+const e=document.createElement(tag);
+e.textContent=text??"";
+if(clase)e.className=clase;
+return e;
+}
+
+function btn(text,fn,clase){
+const b=el("button",text,clase);
+b.type="button";
+b.onclick=fn;
+return b;
+}
+
+function metrics(id,items){
+$(id).replaceChildren(
+...items.map(([label,value])=>{
+const d=el("div",label,"metric");
+d.append(el("strong",value));
+return d;
+})
+);
+}
+
+function fecha(v){
+return v?.toDate?.().toLocaleDateString("es-MX")||"Hoy";
+}
+
+function fila(values){
+const tr=el("tr");
+values.forEach(v=>tr.append(el("td",v)));
+return tr;
+}
+
+function listen(name,fn,error){
+subscriptions.push(
+onSnapshot(collection(db,name),fn,()=>{
+error.textContent="No se pudo consultar "+name+".";
+})
+);
+}
+
+function orden(s){
+return [...s.docs].sort((a,b)=>
+(b.data().fecha?.seconds||0)-
+(a.data().fecha?.seconds||0)
+);
 }
 
 $("loginForm").onsubmit=async e=>{
 e.preventDefault();
 $("error").textContent="";
+
 try{
-await signInWithEmailAndPassword(auth,$("email").value,$("password").value);
+
+await signInWithEmailAndPassword(
+auth,
+$("email").value,
+$("password").value
+);
+
 $("password").value="";
-}catch(e){
+
+}catch{
 $("error").textContent="No se pudo iniciar sesión. Revisa tus datos.";
 }
 };
@@ -156,12 +298,32 @@ $("error").textContent="No se pudo iniciar sesión. Revisa tus datos.";
 $("logout").onclick=()=>signOut(auth);
 
 onAuthStateChanged(auth,user=>{
-subscriptions.forEach(stop=>stop());
+
+subscriptions.forEach(f=>f());
 subscriptions=[];
+
 $("dashboard").hidden=true;
 $("login").hidden=false;
-$("historial").replaceChildren();
-$("pedidos").replaceChildren();
+
+inventario.clear();
+pendientes=0;
+totales=[0,0,0,0,0];
+
+[
+"historial",
+"pedidos",
+"inventario",
+"resumen",
+"resumenInv"
+].forEach(id=>$(id).replaceChildren());
+
+$("ventaForm").reset();
+
+$("seleccion").replaceChildren(
+new Option("Selecciona un producto","")
+);
+
+resetInv();
 
 if(!user)return;
 
@@ -173,228 +335,560 @@ return;
 
 $("login").hidden=true;
 $("dashboard").hidden=false;
+
+cargarInv();
 cargarVentas();
 cargarPedidos();
+
 });
 
-$("ventaForm").onsubmit=async e=>{
+function resetInv(){
+
+editId=null;
+editOriginal=null;
+
+$("invForm").reset();
+$("invTitulo").textContent="Registrar mercancía";
+$("cancelarEdicion").hidden=true;
+
+}
+
+$("cancelarEdicion").onclick=resetInv;
+
+$("invForm").onsubmit=async e=>{
+
 e.preventDefault();
-const boton=e.target.querySelector("button");
-const producto=$("producto").value.trim();
-const cantidad=Number($("cantidad").value);
-const precio=Number($("precio").value);
-const costo=Number($("costo").value);
 
-if(!producto||!Number.isInteger(cantidad)||cantidad<1||!Number.isFinite(precio)||!Number.isFinite(costo)||precio<0||costo<0)return;
+const b=e.target.querySelector("button");
 
-boton.disabled=true;
+const v={
+nombre:$("invNombre").value.trim(),
+color:$("invColor").value.trim(),
+cantidad:Number($("invCantidad").value),
+costo:Number($("invCosto").value),
+precio:Number($("invPrecio").value)
+};
+
+if(
+!v.nombre||
+!Number.isSafeInteger(v.cantidad)||
+v.cantidad<0||
+![v.costo,v.precio].every(n=>Number.isFinite(n)&&n>=0)
+)return;
+
+b.disabled=true;
 
 try{
-await addDoc(collection(db,"ventas"),{
-producto,
-cantidad,
-precio,
-costo,
-pago:$("pago").value,
+
+if(editId){
+
+const ref=doc(db,"inventario",editId);
+const original=editOriginal;
+
+await runTransaction(db,async t=>{
+
+const s=await t.get(ref);
+
+if(!s.exists()||JSON.stringify(s.data())!==original){
+throw Error("La mercancía cambió. Cancela y vuelve a editar.");
+}
+
+t.update(ref,v);
+
+});
+
+}else{
+
+await addDoc(collection(db,"inventario"),{
+...v,
 fecha:serverTimestamp()
 });
 
-$("mensaje").textContent="Venta guardada correctamente ♡";
-e.target.reset();
-
-}catch(e){
-$("mensaje").textContent="No se pudo guardar la venta.";
-}finally{
-boton.disabled=false;
 }
+
+resetInv();
+
+$("invMensaje").textContent="Mercancía guardada correctamente ♡";
+
+}catch(err){
+
+$("invMensaje").textContent=err.message||"No se pudo guardar.";
+
+}finally{
+
+b.disabled=false;
+
+}
+
 };
 
-async function eliminarRegistro(coleccion,id){
-if(!confirm("¿Deseas eliminar este registro definitivamente?"))return;
+function cargarInv(){
+
+listen("inventario",snap=>{
+
+inventario=new Map(
+snap.docs.map(d=>[d.id,d.data()])
+);
+
+const sel=$("seleccion");
+const prev=sel.value;
+
+sel.replaceChildren(
+new Option("Selecciona un producto","")
+);
+
+$("inventario").replaceChildren();
+
+let unidades=0;
+let inversion=0;
+let valor=0;
+
+for(const [id,v] of inventario){
+
+unidades+=v.cantidad;
+inversion+=v.cantidad*v.costo;
+valor+=v.cantidad*v.precio;
+
+const tr=fila([
+v.nombre,
+v.color||"—",
+v.cantidad===0?
+"Agotado":
+v.cantidad<=2?
+v.cantidad+" · Bajo stock":
+v.cantidad,
+money(v.costo),
+money(v.precio)
+]);
+
+const td=el("td");
+
+td.append(btn("Editar",()=>{
+
+editId=id;
+editOriginal=JSON.stringify(v);
+
+$("invNombre").value=v.nombre;
+$("invColor").value=v.color||"";
+$("invCantidad").value=v.cantidad;
+$("invCosto").value=v.costo;
+$("invPrecio").value=v.precio;
+
+$("invTitulo").textContent="Editar mercancía";
+$("cancelarEdicion").hidden=false;
+
+$("invForm").scrollIntoView({
+behavior:"smooth"
+});
+
+}));
+
+tr.append(td);
+$("inventario").append(tr);
+
+const o=new Option(
+v.nombre+" · "+(v.color||"Sin variante")+" ("+v.cantidad+")",
+id
+);
+
+o.disabled=v.cantidad===0;
+sel.add(o);
+
+}
+
+if(inventario.has(prev)&&inventario.get(prev).cantidad>0){
+sel.value=prev;
+}else{
+sel.value="";
+}
+
+if(sel.value!==prev)actualizarPrecio();
+
+metrics("resumenInv",[
+
+["Piezas disponibles",unidades],
+["Inversión en existencias",money(inversion)],
+["Valor de mercancía",money(valor)],
+["Ganancia potencial",money(valor-inversion)]
+
+]);
+
+},$("invMensaje"));
+
+}
+
+function actualizarPrecio(){
+
+const v=inventario.get($("seleccion").value);
+
+$("precio").value=v?.precio??"";
+$("costo").value=v?.costo??"";
+
+}
+
+$("seleccion").onchange=actualizarPrecio;
+
+$("ventaForm").onsubmit=async e=>{
+
+e.preventDefault();
+
+const b=e.target.querySelector("button");
+
+const id=$("seleccion").value;
+const cantidad=Number($("cantidad").value);
+const precio=Number($("precio").value);
+const pago=$("pago").value;
+
+if(
+!id||
+!Number.isSafeInteger(cantidad)||
+cantidad<1||
+!Number.isFinite(precio)||
+precio<0
+)return;
+
+b.disabled=true;
 
 try{
-await deleteDoc(doc(db,coleccion,id));
-}catch(e){
-alert("No se pudo eliminar el registro.");
+
+const ref=doc(db,"inventario",id);
+const venta=doc(collection(db,"ventas"));
+
+await runTransaction(db,async t=>{
+
+const s=await t.get(ref);
+
+if(!s.exists()){
+throw Error("Producto no disponible.");
 }
+
+const v=s.data();
+
+if(v.cantidad<cantidad){
+throw Error("No hay suficientes piezas.");
+}
+
+t.update(ref,{
+cantidad:v.cantidad-cantidad
+});
+
+t.set(venta,{
+
+inventarioId:id,
+producto:v.nombre+(v.color?" · "+v.color:""),
+cantidad,
+precio,
+costo:v.costo,
+pago,
+fecha:serverTimestamp()
+
+});
+
+});
+
+e.target.reset();
+actualizarPrecio();
+
+$("mensaje").textContent="Venta guardada y existencias actualizadas ♡";
+
+}catch(err){
+
+$("mensaje").textContent=err.message||"No se pudo guardar.";
+
+}finally{
+
+b.disabled=false;
+
+}
+
+};
+
+async function eliminarVenta(id){
+
+if(!confirm("¿Eliminar venta? Si está vinculada al inventario, se devolverán las piezas."))return;
+
+try{
+
+await runTransaction(db,async t=>{
+
+const ref=doc(db,"ventas",id);
+const s=await t.get(ref);
+
+if(!s.exists())return;
+
+const v=s.data();
+
+if(v.inventarioId){
+
+const ir=doc(db,"inventario",v.inventarioId);
+const i=await t.get(ir);
+
+if(!i.exists()){
+throw Error("No existe la mercancía original.");
+}
+
+t.update(ir,{
+cantidad:i.data().cantidad+v.cantidad
+});
+
+}
+
+t.delete(ref);
+
+});
+
+}catch(err){
+
+alert(err.message);
+
+}
+
+}
+
+function resumen(){
+
+const [v,c,p,e,t]=totales;
+
+metrics("resumen",[
+
+["Ventas totales",money(v)],
+["Costo de ventas",money(c)],
+["Ganancia bruta",money(v-c)],
+["Piezas vendidas",p],
+["Pedidos pendientes",pendientes],
+["Efectivo",money(e)],
+["Transferencias",money(t)]
+
+]);
+
 }
 
 function cargarVentas(){
-subscriptions.push(onSnapshot(collection(db,"ventas"),snap=>{
 
-let ventas=0,costos=0,piezas=0,efectivo=0,transferencias=0;
+listen("ventas",snap=>{
+
+let v=0,c=0,p=0,e=0,t=0;
 
 $("historial").replaceChildren();
 
-const registros=snap.docs.sort((a,b)=>(b.data().fecha?.seconds||0)-(a.data().fecha?.seconds||0));
+for(const d of orden(snap)){
 
-registros.forEach(d=>{
+const x=d.data();
 
-const v=d.data();
-const total=v.precio*v.cantidad;
-const inversion=v.costo*v.cantidad;
+const total=x.precio*x.cantidad;
+const costo=x.costo*x.cantidad;
 
-ventas+=total;
-costos+=inversion;
-piezas+=v.cantidad;
+v+=total;
+c+=costo;
+p+=x.cantidad;
 
-if(v.pago==="Efectivo")efectivo+=total;
-if(v.pago==="Transferencia")transferencias+=total;
+if(x.pago==="Efectivo")e+=total;
+if(x.pago==="Transferencia")t+=total;
 
-const tr=document.createElement("tr");
+const tr=fila([
 
-[
-v.fecha?.toDate().toLocaleDateString("es-MX")||"Hoy",
-v.producto,
-v.cantidad,
+fecha(x.fecha),
+x.producto,
+x.cantidad,
 money(total),
-money(inversion),
-money(total-inversion),
-v.pago
-].forEach(valor=>{
-tr.appendChild(elemento("td",valor));
-});
+money(costo),
+money(total-costo),
+x.pago
 
-const td=document.createElement("td");
-const boton=elemento("button","Eliminar","eliminar");
+]);
 
-boton.onclick=()=>eliminarRegistro("ventas",d.id);
+const td=el("td");
 
-td.appendChild(boton);
-tr.appendChild(td);
-$("historial").appendChild(tr);
+td.append(
+btn("Eliminar",()=>eliminarVenta(d.id),"eliminar")
+);
 
-});
+tr.append(td);
+$("historial").append(tr);
 
-$("ventas").textContent=money(ventas);
-$("costos").textContent=money(costos);
-$("ganancias").textContent=money(ventas-costos);
-$("piezas").textContent=piezas;
-$("efectivo").textContent=money(efectivo);
-$("transferencias").textContent=money(transferencias);
+}
 
-},()=>{
-$("mensaje").textContent="No se pudieron consultar las ventas.";
-}));
+totales=[v,c,p,e,t];
+
+resumen();
+
+},$("mensaje"));
+
 }
 
 function cargarPedidos(){
-subscriptions.push(onSnapshot(collection(db,"pedidos"),snap=>{
+
+listen("pedidos",snap=>{
 
 $("pedidos").replaceChildren();
-let pendientes=0;
+
+pendientes=0;
 
 if(snap.empty){
 $("pedidos").textContent="Todavía no tienes pedidos registrados ♡";
 }
 
-const registros=snap.docs.sort((a,b)=>(b.data().fecha?.seconds||0)-(a.data().fecha?.seconds||0));
-
-registros.forEach(d=>{
+for(const d of orden(snap)){
 
 const p=d.data();
 
 if(p.estado==="Pendiente")pendientes++;
 
-const caja=document.createElement("div");
-caja.className="pedido";
+const caja=el("div","","pedido");
 
-caja.appendChild(elemento("h3",p.nombre||"Cliente"));
-caja.appendChild(elemento("span",p.estado,"estado"));
-caja.appendChild(elemento("p","Fecha: "+(p.fecha?.toDate().toLocaleDateString("es-MX")||"Hoy")));
-caja.appendChild(elemento("p","Teléfono: "+p.telefono));
-caja.appendChild(elemento("p","Entrega: "+p.entrega));
-caja.appendChild(elemento("p","Destino: "+p.destino));
-caja.appendChild(elemento("p","Día preferido: "+p.dia));
-caja.appendChild(elemento("p","Forma de pago: "+p.pago));
+caja.append(
+el("h3",p.nombre||"Cliente"),
+el("span",p.estado,"estado")
+);
 
-caja.appendChild(elemento("h3","Productos solicitados"));
+for(const [k,v] of [
+
+["Fecha",fecha(p.fecha)],
+["Teléfono",p.telefono],
+["Entrega",p.entrega],
+["Destino",p.destino],
+["Día preferido",p.dia],
+["Forma de pago",p.pago]
+
+]){
+
+caja.append(el("p",k+": "+(v??"")));
+
+}
+
+caja.append(el("h3","Productos solicitados"));
 
 let total=0;
 
-(Array.isArray(p.productos)?p.productos:[]).forEach(item=>{
+for(const i of Array.isArray(p.productos)?p.productos:[]){
 
-if(!item||typeof item!=="object")return;
+if(!i||typeof i!=="object")continue;
 
-const subtotal=Number(item.precio)*Number(item.cantidad);
+const sub=Number(i.precio)*Number(i.cantidad);
 
-if(!Number.isFinite(subtotal))return;
+if(!Number.isFinite(sub))continue;
 
-total+=subtotal;
+total+=sub;
 
-const producto=document.createElement("div");
-producto.className="producto";
+const prod=el("div","","producto");
 
-producto.appendChild(elemento("strong",item.nombre||"Producto"));
-producto.appendChild(elemento("p","Color: "+(item.color||"Sin variante")));
-producto.appendChild(elemento("p","Cantidad: "+item.cantidad));
-producto.appendChild(elemento("p","Precio por pieza: "+money(item.precio)));
-producto.appendChild(elemento("strong","Subtotal: "+money(subtotal)));
+prod.append(
 
-caja.appendChild(producto);
+el("strong",i.nombre||"Producto"),
+el("p","Color: "+(i.color||"Sin variante")),
+el("p","Cantidad: "+i.cantidad),
+el("p","Precio por pieza: "+money(i.precio)),
+el("strong","Subtotal: "+money(sub))
 
-});
+);
 
-caja.appendChild(elemento("h3","Total solicitado: "+money(total)));
-caja.appendChild(elemento("small","Verifica precios y disponibilidad antes de confirmar."));
+caja.append(prod);
 
-const estado=document.createElement("select");
+}
 
-["Pendiente","Confirmado","Entregado","Cancelado"].forEach(s=>{
+caja.append(
 
-const opcion=document.createElement("option");
-opcion.value=s;
-opcion.textContent=s;
-estado.appendChild(opcion);
+el("h3","Total solicitado: "+money(total)),
+el("small","Verifica precios y disponibilidad antes de confirmar. Registra la venta cuando se cobre.")
 
-});
+);
+
+const estado=el("select");
+
+for(const s of [
+
+"Pendiente",
+"Confirmado",
+"Entregado",
+"Cancelado"
+
+]){
+
+estado.add(new Option(s,s));
+
+}
 
 estado.value=p.estado;
 
 estado.onchange=async()=>{
+
+estado.disabled=true;
+
 try{
-await updateDoc(doc(db,"pedidos",d.id),{estado:estado.value});
-}catch(e){
-alert("No se pudo actualizar el pedido.");
-estado.value=p.estado;
-}
-};
 
-caja.appendChild(estado);
-
-const telefono=String(p.telefono||"").replace(/\D/g,"");
-
-if(telefono.length===10||telefono.length===12){
-
-const contacto=elemento("button","Contactar por WhatsApp");
-
-contacto.onclick=()=>{
-const numero=telefono.length===10?"52"+telefono:telefono;
-window.open("https://wa.me/"+numero,"_blank","noopener,noreferrer");
-};
-
-caja.appendChild(contacto);
-
-}
-
-caja.appendChild(document.createElement("br"));
-
-const eliminar=elemento("button","Eliminar pedido","eliminar");
-
-eliminar.onclick=()=>eliminarRegistro("pedidos",d.id);
-
-caja.appendChild(eliminar);
-
-$("pedidos").appendChild(caja);
-
+await updateDoc(doc(db,"pedidos",d.id),{
+estado:estado.value
 });
 
-$("pendientes").textContent=pendientes;
+}catch{
 
-},()=>{
-$("pedidos").textContent="No se pudieron consultar los pedidos.";
-}));
+alert("No se pudo actualizar el pedido.");
+estado.value=p.estado;
+
+}finally{
+
+estado.disabled=false;
+
 }
+
+};
+
+caja.append(estado);
+
+const tel=String(p.telefono||"").replace(/\D/g,"");
+
+if(tel.length===10||tel.length===12){
+
+caja.append(
+
+btn("Contactar por WhatsApp",()=>{
+
+window.open(
+"https://wa.me/"+(tel.length===10?"52"+tel:tel),
+"_blank",
+"noopener,noreferrer"
+);
+
+})
+
+);
+
+}
+
+caja.append(
+
+el("br"),
+
+btn("Eliminar pedido",async()=>{
+
+if(confirm("¿Eliminar pedido definitivamente?")){
+
+try{
+
+await deleteDoc(doc(db,"pedidos",d.id));
+
+}catch{
+
+alert("No se pudo eliminar.");
+
+}
+
+}
+
+},"eliminar")
+
+);
+
+$("pedidos").append(caja);
+
+}
+
+resumen();
+
+},$("pedidos"));
+
+}
+
 </script>
 </body>
 </html>
