@@ -1297,11 +1297,44 @@ Pago: ${payment}
 
 ¿Me confirman disponibilidad y costo de entrega?`;
 
-  window.open(
+ 
+ const botonPedido = document.querySelector(".checkout");
+
+if (botonPedido.disabled) return;
+botonPedido.disabled = true;
+
+window.guardarPedido({
+  nombre: name,
+  telefono: phone,
+  entrega: delivery,
+  destino: destination,
+  dia: $('deliveryDate').value,
+  pago: payment,
+  productos: cart.map(i => ({
+    id: i.id,
+    nombre: product(i.id).nombre,
+    color: i.color,
+    cantidad: i.qty,
+    precio: product(i.id).precio
+  }))
+}).then(() => {
+  cart = [];
+  renderCart();
+  renderProducts();
+
+  alert("¡Tu pedido ha sido registrado! 💛");
+
+  window.location.href =
     'https://wa.me/525513001744?text=' +
-    encodeURIComponent(message),
-    '_blank'
-  );
+    encodeURIComponent(message);
+}).catch(error => {
+  console.error(error);
+  alert("No se pudo registrar el pedido. Intenta nuevamente.");
+}).finally(() => {
+  botonPedido.disabled = false;
+});
+  
+
 }
 
 renderCategories();
@@ -1313,7 +1346,7 @@ renderCart();
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAVrjScZkRokuyrdErmEICth677CXoWQI4",
@@ -1333,6 +1366,13 @@ window.firebaseAuth = auth;
 window.firebaseDB = db;
 
 console.log("Firebase inicializado");
+  window.guardarPedido = async function(pedido) {
+  return await addDoc(collection(db, "pedidos"), {
+    ...pedido,
+    estado: "Pendiente",
+    fecha: serverTimestamp()
+  });
+};
 </script>
 </body>
 </html>
