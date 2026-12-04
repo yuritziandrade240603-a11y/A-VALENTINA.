@@ -7,29 +7,36 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f7f3ee;color:#49372e;font-family:Arial,sans-serif}
-header{background:#fff;padding:25px;text-align:center}
-header img{width:200px}
+header{background:white;padding:25px;text-align:center}
+header img{width:180px;max-width:100%}
+h1,h2,h3{font-family:Georgia,serif}
 main{max-width:1100px;margin:auto;padding:20px}
-.panel{background:white;padding:24px;border-radius:18px;margin-bottom:20px;box-shadow:0 4px 20px #00000008}
+.panel{background:white;padding:24px;border:1px solid #e5d9ce;border-radius:18px;margin-bottom:20px}
 #login{max-width:420px;margin:35px auto}
 input,select,button{font:inherit;padding:12px;border-radius:9px;margin:6px 0}
-input,select{width:100%;border:1px solid #ddd}
+input,select{width:100%;border:1px solid #d9cbbf;background:white}
 button{background:#795039;color:white;border:0;cursor:pointer}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+button:disabled{opacity:.5}
+#login button{width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin-bottom:20px}
 .metric{background:#efe5d9;padding:20px;border-radius:14px}
 .metric strong{display:block;font-size:25px;margin-top:10px}
 [hidden]{display:none!important}
 table{width:100%;border-collapse:collapse}
 td,th{text-align:left;padding:12px;border-bottom:1px solid #eee}
 .scroll{overflow-x:auto}
+.eliminar{background:#a65c5c;font-size:12px}
+.pedido{border:1px solid #e5d9ce;border-radius:12px;padding:18px;margin-bottom:15px}
+.producto{background:#f7f3ee;padding:12px;border-radius:8px;margin:8px 0}
+.estado{background:#efe5d9;padding:8px 12px;border-radius:20px;display:inline-block}
 small{color:#777}
 </style>
 </head>
 <body>
 
 <header>
-<img src="fotos/logotipo-a-valentina.jpeg" alt="A-VALENTINA.">
-<p>Panel de administración</p>
+<img src="logotipo-a-valentina.jpeg" alt="A-VALENTINA.">
+<p>Mi negocio · Administración</p>
 </header>
 
 <main>
@@ -45,21 +52,22 @@ small{color:#777}
 
 <div id="dashboard" hidden>
 <button id="logout">Cerrar sesión</button>
-<h1>Mi negocio</h1>
+<h1>Mi negocio ♡</h1>
 
 <div class="grid">
-<div class="metric">Ventas<strong id="ventas">$0</strong></div>
+<div class="metric">Ventas totales<strong id="ventas">$0</strong></div>
 <div class="metric">Costo de ventas<strong id="costos">$0</strong></div>
 <div class="metric">Ganancia bruta<strong id="ganancias">$0</strong></div>
 <div class="metric">Piezas vendidas<strong id="piezas">0</strong></div>
 <div class="metric">Pedidos pendientes<strong id="pendientes">0</strong></div>
+<div class="metric">Efectivo<strong id="efectivo">$0</strong></div>
+<div class="metric">Transferencias<strong id="transferencias">$0</strong></div>
 </div>
-
-<br>
 
 <section class="panel">
 <h2>Registrar venta</h2>
 <form id="ventaForm">
+<label>Producto</label>
 <input id="producto" placeholder="Nombre del producto" required>
 <label>Cantidad vendida</label>
 <input id="cantidad" type="number" min="1" step="1" value="1" required>
@@ -67,6 +75,7 @@ small{color:#777}
 <input id="precio" type="number" min="0" step="0.01" required>
 <label>Costo de compra por pieza</label>
 <input id="costo" type="number" min="0" step="0.01" required>
+<label>Forma de pago</label>
 <select id="pago">
 <option>Efectivo</option>
 <option>Transferencia</option>
@@ -81,7 +90,16 @@ small{color:#777}
 <div class="scroll">
 <table>
 <thead>
-<tr><th>Fecha</th><th>Producto</th><th>Piezas</th><th>Venta</th><th>Ganancia</th></tr>
+<tr>
+<th>Fecha</th>
+<th>Producto</th>
+<th>Piezas</th>
+<th>Venta</th>
+<th>Costo</th>
+<th>Ganancia</th>
+<th>Pago</th>
+<th>Acción</th>
+</tr>
 </thead>
 <tbody id="historial"></tbody>
 </table>
@@ -98,7 +116,7 @@ small{color:#777}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,collection,addDoc,onSnapshot,serverTimestamp,doc,updateDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {getFirestore,collection,addDoc,onSnapshot,serverTimestamp,doc,updateDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const firebaseConfig = {
 apiKey:"AIzaSyAVrjScZkRokuyrdErmEICth677CXoWQI4",
@@ -116,6 +134,13 @@ const admin="LVipcbBRO8Obbj1KigZ8h2JxnoC3";
 const $=id=>document.getElementById(id);
 const money=n=>Number(n).toLocaleString("es-MX",{style:"currency",currency:"MXN"});
 let subscriptions=[];
+
+function elemento(tipo,texto,clase){
+const el=document.createElement(tipo);
+el.textContent=texto;
+if(clase)el.className=clase;
+return el;
+}
 
 $("loginForm").onsubmit=async e=>{
 e.preventDefault();
@@ -154,23 +179,29 @@ cargarPedidos();
 
 $("ventaForm").onsubmit=async e=>{
 e.preventDefault();
+const boton=e.target.querySelector("button");
+const producto=$("producto").value.trim();
 const cantidad=Number($("cantidad").value);
 const precio=Number($("precio").value);
 const costo=Number($("costo").value);
-const boton=e.target.querySelector("button");
+
+if(!producto||!Number.isInteger(cantidad)||cantidad<1||!Number.isFinite(precio)||!Number.isFinite(costo)||precio<0||costo<0)return;
+
 boton.disabled=true;
 
 try{
 await addDoc(collection(db,"ventas"),{
-producto:$("producto").value.trim(),
+producto,
 cantidad,
 precio,
 costo,
 pago:$("pago").value,
 fecha:serverTimestamp()
 });
+
 $("mensaje").textContent="Venta guardada correctamente ♡";
 e.target.reset();
+
 }catch(e){
 $("mensaje").textContent="No se pudo guardar la venta.";
 }finally{
@@ -178,39 +209,70 @@ boton.disabled=false;
 }
 };
 
+async function eliminarRegistro(coleccion,id){
+if(!confirm("¿Deseas eliminar este registro definitivamente?"))return;
+
+try{
+await deleteDoc(doc(db,coleccion,id));
+}catch(e){
+alert("No se pudo eliminar el registro.");
+}
+}
+
 function cargarVentas(){
 subscriptions.push(onSnapshot(collection(db,"ventas"),snap=>{
-let ventas=0,costos=0,piezas=0;
+
+let ventas=0,costos=0,piezas=0,efectivo=0,transferencias=0;
+
 $("historial").replaceChildren();
 
-const registros=snap.docs.map(d=>d.data()).sort((a,b)=>(b.fecha?.seconds||0)-(a.fecha?.seconds||0));
+const registros=snap.docs.sort((a,b)=>(b.data().fecha?.seconds||0)-(a.data().fecha?.seconds||0));
 
-registros.forEach(v=>{
+registros.forEach(d=>{
+
+const v=d.data();
 const total=v.precio*v.cantidad;
 const inversion=v.costo*v.cantidad;
+
 ventas+=total;
 costos+=inversion;
 piezas+=v.cantidad;
 
+if(v.pago==="Efectivo")efectivo+=total;
+if(v.pago==="Transferencia")transferencias+=total;
+
 const tr=document.createElement("tr");
+
 [
 v.fecha?.toDate().toLocaleDateString("es-MX")||"Hoy",
 v.producto,
 v.cantidad,
 money(total),
-money(total-inversion)
+money(inversion),
+money(total-inversion),
+v.pago
 ].forEach(valor=>{
-const td=document.createElement("td");
-td.textContent=valor;
-tr.appendChild(td);
+tr.appendChild(elemento("td",valor));
 });
+
+const td=document.createElement("td");
+const boton=elemento("button","Eliminar","eliminar");
+
+boton.onclick=()=>eliminarRegistro("ventas",d.id);
+
+td.appendChild(boton);
+tr.appendChild(td);
 $("historial").appendChild(tr);
+
 });
 
 $("ventas").textContent=money(ventas);
 $("costos").textContent=money(costos);
 $("ganancias").textContent=money(ventas-costos);
 $("piezas").textContent=piezas;
+$("efectivo").textContent=money(efectivo);
+$("transferencias").textContent=money(transferencias);
+
 },()=>{
 $("mensaje").textContent="No se pudieron consultar las ventas.";
 }));
@@ -218,44 +280,75 @@ $("mensaje").textContent="No se pudieron consultar las ventas.";
 
 function cargarPedidos(){
 subscriptions.push(onSnapshot(collection(db,"pedidos"),snap=>{
+
 $("pedidos").replaceChildren();
 let pendientes=0;
 
 if(snap.empty){
-$("pedidos").textContent="Todavía no tienes pedidos registrados.";
+$("pedidos").textContent="Todavía no tienes pedidos registrados ♡";
 }
 
-snap.forEach(d=>{
+const registros=snap.docs.sort((a,b)=>(b.data().fecha?.seconds||0)-(a.data().fecha?.seconds||0));
+
+registros.forEach(d=>{
+
 const p=d.data();
+
 if(p.estado==="Pendiente")pendientes++;
 
 const caja=document.createElement("div");
-caja.className="panel";
+caja.className="pedido";
 
-const titulo=document.createElement("h3");
-titulo.textContent=p.nombre||"Cliente";
-caja.appendChild(titulo);
+caja.appendChild(elemento("h3",p.nombre||"Cliente"));
+caja.appendChild(elemento("span",p.estado,"estado"));
+caja.appendChild(elemento("p","Fecha: "+(p.fecha?.toDate().toLocaleDateString("es-MX")||"Hoy")));
+caja.appendChild(elemento("p","Teléfono: "+p.telefono));
+caja.appendChild(elemento("p","Entrega: "+p.entrega));
+caja.appendChild(elemento("p","Destino: "+p.destino));
+caja.appendChild(elemento("p","Día preferido: "+p.dia));
+caja.appendChild(elemento("p","Forma de pago: "+p.pago));
 
-const detalle=document.createElement("p");
-detalle.style.whiteSpace="pre-wrap";
-detalle.textContent=[
-"Teléfono: "+p.telefono,
-"Entrega: "+p.entrega,
-"Destino: "+p.destino,
-"Día: "+p.dia,
-"Pago: "+p.pago,
-"Productos: "+JSON.stringify(p.productos),
-"Estado: "+p.estado
-].join("\n");
-caja.appendChild(detalle);
+caja.appendChild(elemento("h3","Productos solicitados"));
+
+let total=0;
+
+(Array.isArray(p.productos)?p.productos:[]).forEach(item=>{
+
+if(!item||typeof item!=="object")return;
+
+const subtotal=Number(item.precio)*Number(item.cantidad);
+
+if(!Number.isFinite(subtotal))return;
+
+total+=subtotal;
+
+const producto=document.createElement("div");
+producto.className="producto";
+
+producto.appendChild(elemento("strong",item.nombre||"Producto"));
+producto.appendChild(elemento("p","Color: "+(item.color||"Sin variante")));
+producto.appendChild(elemento("p","Cantidad: "+item.cantidad));
+producto.appendChild(elemento("p","Precio por pieza: "+money(item.precio)));
+producto.appendChild(elemento("strong","Subtotal: "+money(subtotal)));
+
+caja.appendChild(producto);
+
+});
+
+caja.appendChild(elemento("h3","Total solicitado: "+money(total)));
+caja.appendChild(elemento("small","Verifica precios y disponibilidad antes de confirmar."));
 
 const estado=document.createElement("select");
+
 ["Pendiente","Confirmado","Entregado","Cancelado"].forEach(s=>{
+
 const opcion=document.createElement("option");
 opcion.value=s;
 opcion.textContent=s;
 estado.appendChild(opcion);
+
 });
+
 estado.value=p.estado;
 
 estado.onchange=async()=>{
@@ -268,9 +361,36 @@ estado.value=p.estado;
 };
 
 caja.appendChild(estado);
+
+const telefono=String(p.telefono||"").replace(/\D/g,"");
+
+if(telefono.length===10||telefono.length===12){
+
+const contacto=elemento("button","Contactar por WhatsApp");
+
+contacto.onclick=()=>{
+const numero=telefono.length===10?"52"+telefono:telefono;
+window.open("https://wa.me/"+numero,"_blank","noopener,noreferrer");
+};
+
+caja.appendChild(contacto);
+
+}
+
+caja.appendChild(document.createElement("br"));
+
+const eliminar=elemento("button","Eliminar pedido","eliminar");
+
+eliminar.onclick=()=>eliminarRegistro("pedidos",d.id);
+
+caja.appendChild(eliminar);
+
 $("pedidos").appendChild(caja);
+
 });
+
 $("pendientes").textContent=pendientes;
+
 },()=>{
 $("pedidos").textContent="No se pudieron consultar los pedidos.";
 }));
