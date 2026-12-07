@@ -888,7 +888,467 @@ resumen();
 },$("pedidos"));
 
 }
+/* NUEVA ADMINISTRACIÓN A-VALENTINA */
 
+const estiloNuevo = document.createElement("style");
+
+estiloNuevo.textContent = `
+.menu-admin {
+ display:flex;
+ flex-wrap:wrap;
+ gap:8px;
+ margin:20px 0;
+ padding:12px;
+ background:white;
+ border-radius:15px;
+}
+.menu-admin button {
+ flex:1;
+ background:#efe5d9;
+ color:#49372e;
+}
+.menu-admin button.activo {
+ background:#795039;
+ color:white;
+}
+.filtros-pedidos {
+ display:flex;
+ flex-wrap:wrap;
+ gap:7px;
+ margin:15px 0;
+}
+.filtros-pedidos button {
+ background:#efe5d9;
+ color:#49372e;
+ font-size:13px;
+}
+.filtros-pedidos button.activo {
+ background:#795039;
+ color:white;
+}
+.pedido-mini {
+ border:1px solid #e5d9ce;
+ padding:16px;
+ border-radius:14px;
+ margin:12px 0;
+ background:white;
+}
+.pedido-cabecera {
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:12px;
+}
+.pedido-mini h3 {
+ margin:5px 0;
+}
+.etiqueta {
+ display:inline-block;
+ padding:6px 10px;
+ border-radius:20px;
+ background:#efe5d9;
+ font-size:12px;
+ margin:4px 5px 4px 0;
+}
+.pagado {
+ background:#e0ecdf;
+ color:#355d39;
+}
+.por-pagar {
+ background:#fff0d4;
+ color:#805b20;
+}
+.detalle-pedido {
+ border-top:1px solid #e5d9ce;
+ margin-top:12px;
+ padding-top:12px;
+}
+@media(max-width:600px){
+ .menu-admin button {
+ flex:1 1 40%;
+ }
+ .panel {
+ padding:15px;
+ }
+}
+`;
+
+document.head.append(estiloNuevo);
+
+const panelesAdmin = [
+ $("invForm").closest("section"),
+ $("ventaForm").closest("section"),
+ $("historial").closest("section"),
+ $("pedidos").closest("section")
+];
+
+const menuAdmin = el("nav","","menu-admin");
+
+$("resumen").before(menuAdmin);
+
+const botonesAdmin = [];
+
+function abrirSeccion(indice){
+
+ $("resumen").hidden = indice !== 0;
+
+ panelesAdmin.forEach((panel,i)=>{
+  panel.hidden = indice !== i+1;
+ });
+
+ botonesAdmin.forEach((boton,i)=>{
+  boton.classList.toggle("activo",i===indice);
+ });
+
+}
+
+[
+ "Inicio",
+ "Inventario",
+ "Registrar venta",
+ "Historial",
+ "Pedidos"
+].forEach((nombre,i)=>{
+
+ const boton=btn(nombre,()=>abrirSeccion(i));
+
+ botonesAdmin.push(boton);
+ menuAdmin.append(boton);
+
+});
+
+abrirSeccion(0);
+
+/* ORGANIZACIÓN DE PEDIDOS */
+
+let listaPedidos=[];
+let filtroPedido="nuevos";
+
+const detallesAbiertos=new Set();
+
+const filtros=[
+ ["nuevos","Nuevos"],
+ ["pago","Por pagar"],
+ ["entrega","Por entregar"],
+ ["entregados","Entregados"],
+ ["cancelados","Cancelados"],
+ ["todos","Todos"]
+];
+
+const buscador=document.createElement("input");
+
+buscador.placeholder="Buscar cliente o producto...";
+buscador.type="search";
+buscador.oninput=mostrarPedidos;
+
+const barraFiltros=el("div","","filtros-pedidos");
+
+$("pedidos").before(buscador,barraFiltros);
+
+function estadoPago(p){
+ return p.estadoPago || "Por pagar";
+}
+
+function coincideFiltro(p,filtro){
+
+ const estado=p.estado||"Pendiente";
+ const cancelado=estado==="Cancelado";
+
+ switch(filtro){
+
+ case "nuevos":
+ return estado==="Pendiente";
+
+ case "pago":
+ return !cancelado &&
+ estadoPago(p)!=="Pagado";
+
+ case "entrega":
+ return estado==="Confirmado";
+
+ case "entregados":
+ return estado==="Entregado";
+
+ case "cancelados":
+ return cancelado;
+
+ default:
+ return true;
+
+ }
+
+}
+
+function totalPedido(p){
+
+ return (Array.isArray(p.productos)?
+ p.productos:[]).reduce((total,i)=>{
+
+ const sub=Number(i?.precio)*Number(i?.cantidad);
+
+ return total+(Number.isFinite(sub)?sub:0);
+
+ },0);
+
+}
+
+function mostrarPedidos(){
+
+ barraFiltros.replaceChildren();
+
+ filtros.forEach(([id,nombre])=>{
+
+ const cantidad=listaPedidos.filter(d=>
+ coincideFiltro(d.data(),id)
+ ).length;
+
+ const b=btn(nombre+" ("+cantidad+")",()=>{
+
+ filtroPedido=id;
+ mostrarPedidos();
+
+ });
+
+ b.classList.toggle("activo",id===filtroPedido);
+
+ barraFiltros.append(b);
+
+ });
+
+ $("pedidos").replaceChildren();
+
+ const buscar=buscador.value.toLowerCase().trim();
+
+ const visibles=listaPedidos.filter(d=>{
+
+ const p=d.data();
+
+ const contenido=[
+ p.nombre,
+ p.telefono,
+ ...(Array.isArray(p.productos)?
+ p.productos.map(i=>i?.nombre):[])
+ ].join(" ").toLowerCase();
+
+ return coincideFiltro(p,filtroPedido)&&
+ contenido.includes(buscar);
+
+ });
+
+ if(!visibles.length){
+
+ $("pedidos").append(
+ el("p","No hay pedidos en esta categoría ♡")
+ );
+
+ return;
+
+ }
+
+ for(const d of visibles){
+
+ const p=d.data();
+
+ const caja=el("article","","pedido-mini");
+ const cabecera=el("div","","pedido-cabecera");
+
+ cabecera.append(
+ el("h3",p.nombre||"Cliente"),
+ el("strong",money(totalPedido(p)))
+ );
+
+ caja.append(cabecera);
+
+ caja.append(
+ el("small",fecha(p.fecha)),
+ el("br"),
+ el("span",p.estado||"Pendiente","etiqueta"),
+ el("span",estadoPago(p),
+ "etiqueta "+(
+ estadoPago(p)==="Pagado"?
+ "pagado":"por-pagar"
+ ))
+ );
+
+ const detalle=el("div","","detalle-pedido");
+
+ detalle.hidden=!detallesAbiertos.has(d.id);
+
+ const ver=btn(
+ detalle.hidden?"Ver detalles":"Ocultar detalles",
+ ()=>{
+
+ detalle.hidden=!detalle.hidden;
+
+ if(detalle.hidden){
+ detallesAbiertos.delete(d.id);
+ }else{
+ detallesAbiertos.add(d.id);
+ }
+
+ ver.textContent=detalle.hidden?
+ "Ver detalles":"Ocultar detalles";
+
+ });
+
+ caja.append(el("br"),ver);
+
+ for(const [k,v] of [
+
+ ["Teléfono",p.telefono],
+ ["Entrega",p.entrega],
+ ["Destino",p.destino],
+ ["Día preferido",p.dia],
+ ["Método de pago",p.pago]
+
+ ]){
+
+ detalle.append(el("p",k+": "+(v||"—")));
+
+ }
+
+ detalle.append(el("h3","Productos"));
+
+ for(const i of Array.isArray(p.productos)?
+ p.productos:[]){
+
+ if(!i)continue;
+
+ const producto=el("div","","producto");
+
+ producto.append(
+ el("strong",i.nombre||"Producto"),
+ el("p","Color: "+(i.color||"Sin variante")),
+ el("p","Cantidad: "+i.cantidad),
+ el("strong",money(Number(i.precio)*Number(i.cantidad)))
+ );
+
+ detalle.append(producto);
+
+ }
+
+ function selectorEstado(campo,opciones,actual){
+
+ const select=el("select");
+
+ opciones.forEach(s=>select.add(new Option(s,s)));
+
+ select.value=actual;
+
+ select.onchange=async()=>{
+
+ select.disabled=true;
+
+ try{
+
+ await updateDoc(doc(db,"pedidos",d.id),{
+ [campo]:select.value
+ });
+
+ }catch(err){
+
+ alert("No se pudo actualizar: "+err.message);
+ select.value=actual;
+
+ }finally{
+
+ select.disabled=false;
+
+ }
+
+ };
+
+ return select;
+
+ }
+
+ detalle.append(
+ el("strong","Estado del pedido"),
+ selectorEstado("estado",[
+ "Pendiente",
+ "Confirmado",
+ "Entregado",
+ "Cancelado"
+ ],p.estado||"Pendiente"),
+
+ el("strong","Estado del pago"),
+ selectorEstado("estadoPago",[
+ "Por pagar",
+ "Pagado"
+ ],estadoPago(p))
+ );
+
+ const tel=String(p.telefono||"").replace(/\D/g,"");
+
+ if(tel.length===10||tel.length===12){
+
+ detalle.append(
+ btn("Contactar por WhatsApp",()=>{
+
+ window.open(
+ "https://wa.me/"+(tel.length===10?"52"+tel:tel),
+ "_blank",
+ "noopener,noreferrer"
+ );
+
+ })
+ );
+
+ }
+
+ detalle.append(
+ el("br"),
+ btn("Eliminar pedido",async()=>{
+
+ if(!confirm("¿Eliminar definitivamente este pedido?"))return;
+
+ try{
+
+ await deleteDoc(doc(db,"pedidos",d.id));
+
+ }catch(err){
+
+ alert("No se pudo eliminar: "+err.message);
+
+ }
+
+ },"eliminar")
+ );
+
+ caja.append(detalle);
+ $("pedidos").append(caja);
+
+ }
+
+}
+
+/* NUEVO SISTEMA DE PEDIDOS */
+
+cargarPedidos=function(){
+
+ listaPedidos=[];
+ detallesAbiertos.clear();
+ mostrarPedidos();
+
+ listen("pedidos",snap=>{
+
+ listaPedidos=orden(snap);
+
+ pendientes=listaPedidos.filter(d=>{
+
+ const estado=d.data().estado||"Pendiente";
+
+ return estado==="Pendiente"||
+ estado==="Confirmado";
+
+ }).length;
+
+ mostrarPedidos();
+ resumen();
+
+ },$("pedidos"));
+
+};
 </script>
 </body>
 </html>
