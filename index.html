@@ -1346,7 +1346,13 @@ renderCart();
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  serverTimestamp,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAVrjScZkRokuyrdErmEICth677CXoWQI4",
@@ -1373,6 +1379,88 @@ console.log("Firebase inicializado");
     fecha: serverTimestamp()
   });
 };
+  /* EXISTENCIAS EN TIEMPO REAL */
+
+const existenciasOriginales = new Map();
+
+for (const p of products) {
+  for (const v of p.variantes) {
+    existenciasOriginales.set(
+      p.id + "|" + v.nombre,
+      v.stock
+    );
+  }
+}
+
+onSnapshot(
+  collection(db, "productos"),
+  snapshot => {
+
+    const existencias = new Map();
+
+    snapshot.forEach(documento => {
+
+      const datos = documento.data();
+
+      if (
+        Number.isSafeInteger(datos.stock) &&
+        datos.stock >= 0
+      ) {
+
+        existencias.set(
+          String(datos.productoId) +
+          "|" + datos.color,
+          datos.stock
+        );
+
+      }
+
+    });
+
+    for (const p of products) {
+
+      for (const v of p.variantes) {
+
+        const clave = p.id + "|" + v.nombre;
+
+        v.stock = existencias.has(clave)
+          ? existencias.get(clave)
+          : existenciasOriginales.get(clave);
+
+      }
+
+    }
+
+    cart = cart.filter(item => {
+
+      const p = product(item.id);
+
+      const v = p?.variantes.find(
+        variante => variante.nombre === item.color
+      );
+
+      if (!v || v.stock <= 0) return false;
+
+      item.qty = Math.min(item.qty, v.stock);
+
+      return item.qty > 0;
+
+    });
+
+    renderProducts();
+    renderCart();
+
+  },
+
+  error => {
+
+    console.error(
+      "Error al consultar existencias:",
+      error
+    );
+
+  }
+);
 </script>
 </body>
 </html>
